@@ -1,0 +1,66 @@
+"""Install the dictionaries and the lookup into a Rime user folder that types MSPY double pinyin.
+
+    python install.py <rime-user-dir>
+
+Copies out/ and rime/, lists the two dictionaries in luna_pinyin.extended, patches double_pinyin_mspy
+and names the code-point translator in rime.lua. Running it again changes nothing.
+"""
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).parent
+target = Path(sys.argv[1])
+
+for src in [*(HERE / 'out').rglob('*.dict.yaml'), *(HERE / 'rime').glob('*.yaml')]:
+    base = HERE / 'out' if (HERE / 'out') in src.parents else HERE / 'rime'
+    dst = target / src.relative_to(base)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+
+extended = target / 'luna_pinyin.extended.dict.yaml'
+text = extended.read_text(encoding='utf8')
+for name, note in (('components', '部件名：走之 → 辶'), ('han_input', '朙月拼音未收的字')):
+    entry = f'luna_pinyin.extended/luna_pinyin.{name}'
+    if not re.search(rf'^\s*- {re.escape(entry)}\b', text, re.M):
+        text = text.replace('\n...', f'\n  - {entry} # {note}\n...', 1)
+extended.write_text(text, encoding='utf8', newline='')
+
+PATCH = '''  # 部件拆字：~ 後以雙拼打各部件的讀音或部件名（走之 首 → 道）
+  "schema/dependencies/+":
+    - han_parts
+  "engine/segmentors/@before 2": affix_segmentor@han_parts
+  "engine/translators/+":
+    - script_translator@han_parts
+    - lua_translator@unicode
+  han_parts:
+    tag: han_parts
+    dictionary: han_parts
+    prefix: "~"
+    tips: "〔部件〕"
+    enable_user_dict: false
+    enable_sentence: false
+    enable_completion: true
+    enable_word_completion: true
+    preedit_format:
+      __include: double_pinyin_mspy.schema:/translator/preedit_format
+  "recognizer/patterns/han_parts": "^~[a-z;' ]*$"
+  # 碼位：U 後接十六進制（U8fb6 → 辶）
+  "recognizer/patterns/unicode": "^U[0-9a-f]*$"
+'''
+custom = target / 'double_pinyin_mspy.custom.yaml'
+raw = custom.read_bytes().decode('utf8')
+eol = '\r\n' if '\r\n' in raw else '\n'
+lines = raw.replace('\r\n', '\n').rstrip('\n').split('\n')
+if 'han_parts' not in raw:
+    lines = [l for l in lines if 'recognizer/patterns/unicode' not in l
+             and not re.match(r'\s*#\s*("engine/translators":|- lua_translator@unicode)', l)]
+    lines += PATCH.rstrip('\n').split('\n')
+custom.write_bytes((eol.join(lines) + eol).encode('utf8'))
+
+lua = target / 'rime.lua'
+line = "unicode = require('component/unicode')"
+have = lua.read_text(encoding='utf8') if lua.exists() else ''
+kept = [l for l in have.splitlines() if l.strip() and l.strip() != "uincode = require('component/unicode')" and l.strip() != line]
+lua.write_text('\n'.join([*kept, line]) + '\n', encoding='utf8')

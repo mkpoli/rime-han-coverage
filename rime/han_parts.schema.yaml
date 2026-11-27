@@ -1,0 +1,61 @@
+# Rime schema
+# encoding: utf-8
+
+schema:
+  schema_id: han_parts
+  name: "部件拆字"
+  version: "1.0"
+  author:
+    - mkpoli
+  description: |
+    以部件的拼音或部件名輸入漢字，MSPY雙拼鍵位。
+    走之＋首 → 道。假名以字母或羅馬字，女書以對應漢字。
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: ["中文", "西文"]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - script_translator
+
+speller:
+  alphabet: "zyxwvutsrqponmlkjihgfedcba;"
+  delimiter: " '"
+  algebra:
+    __include: double_pinyin_mspy.schema:/speller/algebra
+
+translator:
+  dictionary: han_parts
+  enable_user_dict: false
+  enable_sentence: false
+  enable_completion: true
+  enable_word_completion: true
+  preedit_format:
+    __include: double_pinyin_mspy.schema:/translator/preedit_format
+
+punctuator:
+  import_preset: default
+
+key_binder:
+  import_preset: default
+
+recognizer:
+  import_preset: default
