@@ -41,12 +41,65 @@ IDC_CODE = {
 }
 TOKEN = re.compile(r'&[^;]+;|\{\d+\}|#\([^)]*\)|.', re.S)
 REGION_TAIL = re.compile(r'\([^()]*\)$')
-PER_PART = 4
-PER_SPELLING = 6
-PER_CHAR = 16
+PER_PART = 5
+PER_SPELLING = 8
+PER_CHAR = 20
 PER_IDS_PREFIX = 8
 GENERIC = re.compile(r'^.(字[旁头頭底框边邊]?|部|旁)$')
 ROMAJI = re.compile(r'^[a-z]+$')
+
+# Standard Chinese names for Unicode CJK Strokes (U+31C0..U+31E3, GB13000.1) and stroke ideographs.
+STROKE_NAMES = {
+    '㇀': [('提', ('ti',))],
+    '㇁': [('弯钩', ('wan', 'gou'))],
+    '㇂': [('斜钩', ('xie', 'gou'))],
+    '㇃': [('卧钩', ('wo', 'gou')), ('扁斜钩', ('bian', 'xie', 'gou'))],
+    '㇄': [('竖弯', ('shu', 'wan'))],
+    '㇅': [('横折折', ('heng', 'zhe', 'zhe'))],
+    '㇆': [('横折钩', ('heng', 'zhe', 'gou'))],
+    '㇇': [('横撇', ('heng', 'pie'))],
+    '㇈': [('横折弯钩', ('heng', 'zhe', 'wan', 'gou'))],
+    '㇉': [('竖折折钩', ('shu', 'zhe', 'zhe', 'gou')), ('竖折弯钩', ('shu', 'zhe', 'wan', 'gou'))],
+    '㇊': [('横折提', ('heng', 'zhe', 'ti'))],
+    '㇋': [('横折折撇', ('heng', 'zhe', 'zhe', 'pie'))],
+    '㇌': [('横撇弯钩', ('heng', 'pie', 'wan', 'gou'))],
+    '㇍': [('横折弯', ('heng', 'zhe', 'wan'))],
+    '㇎': [('横折折折', ('heng', 'zhe', 'zhe', 'zhe'))],
+    '㇏': [('捺', ('na',))],
+    '㇐': [('横', ('heng',))],
+    '㇑': [('竖', ('shu',))],
+    '㇒': [('撇', ('pie',))],
+    '㇓': [('竖撇', ('shu', 'pie'))],
+    '㇔': [('点', ('dian',))],
+    '㇕': [('横折', ('heng', 'zhe'))],
+    '㇖': [('横钩', ('heng', 'gou'))],
+    '㇗': [('竖折', ('shu', 'zhe'))],
+    '㇘': [('竖弯左', ('shu', 'wan', 'zuo'))],
+    '㇙': [('竖提', ('shu', 'ti'))],
+    '㇚': [('竖钩', ('shu', 'gou'))],
+    '㇛': [('撇点', ('pie', 'dian'))],
+    '㇜': [('撇折', ('pie', 'zhe'))],
+    '㇝': [('提捺', ('ti', 'na'))],
+    '㇞': [('竖折折', ('shu', 'zhe', 'zhe'))],
+    '㇟': [('竖弯钩', ('shu', 'wan', 'gou'))],
+    '㇠': [('横斜弯钩', ('heng', 'xie', 'wan', 'gou'))],
+    '㇡': [('横折折折钩', ('heng', 'zhe', 'zhe', 'zhe', 'gou'))],
+    '㇢': [('撇钩', ('pie', 'gou'))],
+    '㇣': [('圈', ('quan',))],
+    '一': [('横', ('heng',))],
+    '丨': [('竖', ('shu',))],
+    '丿': [('撇', ('pie',))],
+    '丶': [('点', ('dian',))],
+    '乀': [('捺', ('na',))],
+    '亅': [('竖钩', ('shu', 'gou')), ('钩', ('gou',))],
+    '乚': [('竖弯钩', ('shu', 'wan', 'gou'))],
+    '乛': [('横钩', ('heng', 'gou')), ('横折', ('heng', 'zhe'))],
+    '𠃍': [('横折', ('heng', 'zhe'))],
+    '𠃌': [('横折钩', ('heng', 'zhe', 'gou'))],
+    '𠄌': [('竖提', ('shu', 'ti'))],
+    '𡿨': [('撇点', ('pie', 'dian'))],
+    '𠃋': [('撇折', ('pie', 'zhe'))],
+}
 
 
 def table(path):
@@ -191,10 +244,26 @@ def main():
     mandarin = {ch: syls for ch, syls in mandarin.items() if syls}
 
     # Component names: a Chinese name is a row another row gives the pinyin of.
+    # Also record source counts and primary 'zh name' flags so common aliases (e.g. 宝盖头)
+    # outrank single-source nicknames (e.g. 宝盖儿).
     names = defaultdict(list)       # component -> [(name, syllables)]
     readings = defaultdict(list)    # component -> [syllable], of the radical it is a form of
+    name_meta = {}                  # (char, name) -> (is_primary_zh_name, source_count)
     skipped_names = []
-    for line in args.component_names.read_text(encoding='utf8').splitlines():
+    comp_lines = args.component_names.read_text(encoding='utf8').splitlines()
+    for line in comp_lines:
+        if line.startswith('#') or not line:
+            continue
+        f = line.split('\t')
+        if len(f) < 4:
+            continue
+        written, char, src_field, detail = f[0], f[1], f[2], f[3]
+        if detail in ('zh name', 'zh nickname') or detail.startswith('redirect to '):
+            is_primary = detail == 'zh name' or detail.startswith('redirect to ')
+            src_count = len([s for s in src_field.split(',') if s])
+            prev = name_meta.get((char, written), (False, 0))
+            name_meta[(char, written)] = (prev[0] or is_primary, max(prev[1], src_count))
+    for line in comp_lines:
         if line.startswith('#') or not line:
             continue
         f = line.split('\t')
@@ -215,6 +284,16 @@ def main():
             syl = toneless(written)
             if syl in syllabary and syl not in readings[char]:
                 readings[char].append(syl)
+
+    # Seed standard CJK stroke names and stroke ideograph aliases.
+    for char, items in STROKE_NAMES.items():
+        for name, syls in items:
+            if len(syls) == 1:
+                if syls[0] not in readings[char]:
+                    readings[char].append(syls[0])
+            if (name, syls) not in names[char]:
+                names[char].append((name, syls))
+            name_meta[(char, name)] = (True, 10)
 
     # A radical and the forms it takes in a character share their names: 三点水 is filed under 水 and meant for 氵.
     canon = {}
@@ -255,11 +334,20 @@ def main():
 
     known = set(names) | set(readings)
 
+    def name_rank(part, item):
+        name, syls = item
+        is_primary, src_count = name_meta.get((part, name)) or name_meta.get((canon.get(part, part), name), (False, 0))
+        return (len(syls) > 4, not is_primary, -src_count, len(syls))
+
     def options(part):
         """Ways to type one part, shortest and most usual first."""
         out = [(s,) for s in readings.get(part, [])[:2]]
         out += [(s,) for s in mandarin.get(part, luna.get(part, []))[:2]]
-        out = out[:2] + sorted((syls for name, syls in names.get(part, []) if not (out and GENERIC.match(name))), key=len)
+        ranked_names = sorted(
+            (item for item in names.get(part, []) if not (out and GENERIC.match(item[0]))),
+            key=lambda item: name_rank(part, item),
+        )
+        out = out[:2] + [syls for _name, syls in ranked_names]
         seen = []
         for opt in out:
             if opt not in seen:
@@ -352,17 +440,29 @@ def main():
         return out[:PER_IDS_PREFIX]
 
     ids_rows = []
-    all_ids_chars = list(rank) + [ch for ch in descriptions if ch not in rank]
+    all_ids_chars = list(dict.fromkeys([*rank, *descriptions, *names, *STROKE_NAMES]))
     for char in all_ids_chars:
-        if char not in descriptions:
-            continue
         weight = top - rank[char] if char in rank else 1
-        plain = codes(char)
-        if not plain:
-            plain = codes(char, lossy=True)
-        prefixed = idc_codes(char)
-        for code in plain + prefixed:
+        found = []
+        if char in descriptions:
+            plain = codes(char)
+            if not plain:
+                plain = codes(char, lossy=True)
+            found.extend(plain)
+            found.extend(idc_codes(char))
+        # Direct component aliases and stroke names (e.g. bao gai tou -> 宀, heng zhe -> ㇕).
+        direct_alias = []
+        for _name, syls in names.get(char, []):
+            if syls not in found and syls not in direct_alias:
+                direct_alias.append(syls)
+        for syl in readings.get(char, []):
+            if char in STROKE_NAMES and (syl,) not in found and (syl,) not in direct_alias:
+                direct_alias.append((syl,))
+        for code in found:
             ids_rows.append((char, ' '.join(code), weight))
+        alias_weight = top if (char in STROKE_NAMES and 0x31C0 <= ord(char) <= 0x31EF) else max(weight, top - 1 if char in STROKE_NAMES else weight)
+        for code in direct_alias:
+            ids_rows.append((char, ' '.join(code), alias_weight))
 
     origin = defaultdict(list)   # kana or Nüshu character -> the Han characters it is written from or stands for
     for name in ('kana-origin', 'nushu-han'):
@@ -401,20 +501,25 @@ def main():
             by_parts.add(char)
 
     # In the pinyin dictionary a name offers the forms before the full character, which has its own reading.
+    # Standalone radicals with no separate forms (e.g. 宀) and CJK strokes get full component weight.
     component_rows = []
+    seen_comp = set()
     for char in sorted(names):
         root = canon.get(char, char)
         for name, syls in names[char]:
             # Against the preset vocabulary: above a rare phrase (驟至, 411), below a common word (書信, 1303).
-            if char == root:
-                weight = 600 if name.endswith('部') else 1
+            if char in STROKE_NAMES:
+                weight = 600 if 0x31C0 <= ord(char) <= 0x31EF else 500
+            elif char == root:
+                weight = 600 if (name.endswith('部') or not forms.get(root)) else 1
             elif (char, name) in direct:
                 weight = 600
             else:
                 weight = 550 - forms[root].index(char)
-            row = (char, ' '.join(syls), weight)
-            if char in rank and row[:2] not in [r[:2] for r in component_rows]:
-                component_rows.append(row)
+            key = (char, ' '.join(syls))
+            if (char in rank or char in STROKE_NAMES) and key not in seen_comp:
+                seen_comp.add(key)
+                component_rows.append((char, key[1], weight))
     extra_rows = sorted((ch, syl) for ch in rank if ch not in luna for syl in mandarin.get(ch, []))
     by_reading = set(luna) | {ch for ch, _ in extra_rows}
 
@@ -442,10 +547,14 @@ def main():
           '# IDS拆字：以各部件的拼音或部件名（及可選結構碼 lr/ud/…）輸入，如 quan miao / lr_ quan miao → 猫\n' + sources, ids_rows)
     ids_data_path = args.out / 'lua/component/ids_data.txt'
     ids_data_path.parent.mkdir(parents=True, exist_ok=True)
-    ids_data_path.write_text(
-        ''.join(f'{ch}\t{primary_ids[ch]}\n' for ch in all_ids_chars if ch in primary_ids),
-        encoding='utf8',
-    )
+    # Show primary IDS decomposition; for CJK strokes without IDS, show their stroke name.
+    comment_lines = []
+    for ch in all_ids_chars:
+        if ch in primary_ids:
+            comment_lines.append(f'{ch}\t{primary_ids[ch]}\n')
+        elif ch in STROKE_NAMES:
+            comment_lines.append(f'{ch}\t{STROKE_NAMES[ch][0][0]}\n')
+    ids_data_path.write_text(''.join(comment_lines), encoding='utf8')
 
     def script(ch):
         cp = ord(ch)
