@@ -13,7 +13,12 @@ from pathlib import Path
 HERE = Path(__file__).parent
 target = Path(sys.argv[1])
 
-for src in [*(HERE / 'out').rglob('*.dict.yaml'), *(HERE / 'rime').glob('*.yaml')]:
+for src in [
+    *(HERE / 'out').rglob('*.dict.yaml'),
+    *(HERE / 'out').rglob('*.txt'),
+    *(HERE / 'rime').glob('*.yaml'),
+    *(HERE / 'rime').rglob('*.lua'),
+]:
     base = HERE / 'out' if (HERE / 'out') in src.parents else HERE / 'rime'
     dst = target / src.relative_to(base)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -28,12 +33,18 @@ for name, note in (('components', '部件名：走之 → 辶'), ('han_input', '
 extended.write_text(text, encoding='utf8', newline='')
 
 PATCH = '''  # 部件拆字：~ 後以雙拼打各部件的讀音或部件名（走之 首 → 道）
+  # IDS 拆字：ids 後以雙拼打部件讀音/部件名，可選結構碼 lr/ud/…（idsqrmc / idslrqrmc → 猫）
   "schema/dependencies/+":
     - han_parts
+    - han_ids
   "engine/segmentors/@before 2": affix_segmentor@han_parts
+  "engine/segmentors/@before 3": affix_segmentor@han_ids
   "engine/translators/+":
     - script_translator@han_parts
+    - script_translator@han_ids
     - lua_translator@unicode
+  "engine/filters/+":
+    - lua_filter@ids_comment
   han_parts:
     tag: han_parts
     dictionary: han_parts
@@ -45,7 +56,20 @@ PATCH = '''  # 部件拆字：~ 後以雙拼打各部件的讀音或部件名（
     enable_word_completion: true
     preedit_format:
       __include: double_pinyin_mspy.schema:/translator/preedit_format
+  han_ids:
+    tag: han_ids
+    dictionary: han_ids
+    prism: han_ids
+    prefix: "ids"
+    tips: "〔IDS〕"
+    enable_user_dict: false
+    enable_sentence: false
+    enable_completion: true
+    enable_word_completion: true
+    preedit_format:
+      __include: double_pinyin_mspy.schema:/translator/preedit_format
   "recognizer/patterns/han_parts": "^~[a-z;' ]*$"
+  "recognizer/patterns/han_ids": "^ids[a-z;' ]*$"
   # 碼位：U 後接十六進制（U8fb6 → 辶）
   "recognizer/patterns/unicode": "^U[0-9a-f]*$"
 '''
@@ -53,14 +77,26 @@ custom = target / 'double_pinyin_mspy.custom.yaml'
 raw = custom.read_bytes().decode('utf8')
 eol = '\r\n' if '\r\n' in raw else '\n'
 lines = raw.replace('\r\n', '\n').rstrip('\n').split('\n')
-if 'han_parts' not in raw:
+marker = '  # 部件拆字：'
+if marker in raw:
+    idx = next(i for i, l in enumerate(lines) if l.startswith(marker))
+    lines = lines[:idx]
+else:
     lines = [l for l in lines if 'recognizer/patterns/unicode' not in l
              and not re.match(r'\s*#\s*("engine/translators":|- lua_translator@unicode)', l)]
-    lines += PATCH.rstrip('\n').split('\n')
+lines += PATCH.rstrip('\n').split('\n')
 custom.write_bytes((eol.join(lines) + eol).encode('utf8'))
 
 lua = target / 'rime.lua'
-line = "unicode = require('component/unicode')"
+required_lua = [
+    "unicode = require('component/unicode')",
+    "ids_comment = require('component/ids_comment')",
+]
 have = lua.read_text(encoding='utf8') if lua.exists() else ''
-kept = [l for l in have.splitlines() if l.strip() and l.strip() != "uincode = require('component/unicode')" and l.strip() != line]
-lua.write_text('\n'.join([*kept, line]) + '\n', encoding='utf8')
+kept = [
+    l for l in have.splitlines()
+    if l.strip()
+    and l.strip() != "uincode = require('component/unicode')"
+    and l.strip() not in required_lua
+]
+lua.write_text('\n'.join([*kept, *required_lua]) + '\n', encoding='utf8')

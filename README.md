@@ -7,6 +7,7 @@ from MSPY double pinyin.
 | --- | --- | --- |
 | `zbvi` (zou zhi) | 辶 | a component by the pinyin of its Chinese name |
 | `~zbviub` (zou zhi · shou) | 道 | a character by its parts, each by reading or name |
+| `idsqrmc`, `idslrqrmc` | 猫 (`⿰犭苗`) | IDS lookup with optional IDC code (`lr` ⿰, `ud` ⿱, …) and IDS comment |
 | `~ka`, `~aj` | か, 𛀂 | kana by romaji or by source character; Nüshu by its Han character |
 | `U8fb6` | 辶 | any character by code point |
 
@@ -16,6 +17,7 @@ from MSPY double pinyin.
 
 ```sh
 uv run build.py --han-input <han-input>/app/public/data \
+    --ids-corpus <ids-input>/data/ids-corpus.json.gz \
     --component-names <ids-input>/data/component-names.tsv \
     --component-forms <ids-input>/data/component-forms.tsv --out out
 python install.py <rime-user-dir>    # then redeploy Rime

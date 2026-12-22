@@ -5,6 +5,7 @@
 """Rime dictionaries that reach every encoded character of Han Input.
 
     uv run build.py --han-input <han-input>/app/public/data \
+        --ids-corpus <ids-input>/data/ids-corpus.json.gz \
         --component-names <ids-input>/data/component-names.tsv \
         --component-forms <ids-input>/data/component-forms.tsv --out out
 
@@ -12,6 +13,8 @@ Writes, under --out:
   luna_pinyin.extended/luna_pinyin.components.dict.yaml  a component by the pinyin of its Chinese names
   luna_pinyin.extended/luna_pinyin.han_input.dict.yaml   characters with a Mandarin reading that Luna Pinyin lacks
   han_parts.dict.yaml                                    a character by the pinyin of its parts
+  han_ids.dict.yaml                                      a character by IDS (parts, optional IDC codes)
+  lua/component/ids_data.txt                             character -> primary IDS string for candidate comments
   coverage.json                                          what each route reaches
 """
 import argparse
@@ -27,10 +30,21 @@ from pathlib import Path
 from pypinyin import lazy_pinyin
 
 ARITY = {**dict.fromkeys('⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯', 2), **dict.fromkeys('⿲⿳', 3), **dict.fromkeys('⿾⿿〾', 1)}
-TOKEN = re.compile(r'&[^;]+;|\{\d+\}|.', re.S)
+# Operator shorthands matching ids-input/src/core/aliases.js (zi.tools action_abbr_map).
+# Trailing '_' protects them from MSPY double-pinyin algebra until the final strip rule in han_ids.schema.yaml.
+IDC_CODE = {
+    '⿰': 'lr_', '⿱': 'ud_', '⿲': 'll_', '⿳': 'uu_',
+    '⿴': 'oc_', '⿵': 'od_', '⿶': 'ou_', '⿷': 'or_',
+    '⿸': 'rd_', '⿹': 'ld_', '⿺': 'ru_', '⿻': 'xx_',
+    '⿼': 'ol_', '⿽': 'lu_', '⿾': 'mi_', '⿿': 'ro_',
+    '㇯': 'su_',
+}
+TOKEN = re.compile(r'&[^;]+;|\{\d+\}|#\([^)]*\)|.', re.S)
+REGION_TAIL = re.compile(r'\([^()]*\)$')
 PER_PART = 4
 PER_SPELLING = 6
 PER_CHAR = 16
+PER_IDS_PREFIX = 8
 GENERIC = re.compile(r'^.(字[旁头頭底框边邊]?|部|旁)$')
 ROMAJI = re.compile(r'^[a-z]+$')
 
@@ -80,9 +94,74 @@ def leaves(tree):
     return [leaf for child in tree[1] for leaf in leaves(child)]
 
 
+def prefix_tokens(tree):
+    """Pre-order sequence of (is_op, value) tokens for a parsed IDS tree."""
+    if isinstance(tree, str):
+        return [(False, tree)]
+    out = [(True, tree[0])]
+    for child in tree[1]:
+        out.extend(prefix_tokens(child))
+    return out
+
+
+def is_nested(tree):
+    return not isinstance(tree, str) and any(not isinstance(c, str) for c in tree[1])
+
+
+def load_ids_corpus(path):
+    """Read ids-input's ids-corpus.json.gz -> (descriptions: char -> [tree], primary_text: char -> str)."""
+    with gzip.open(path, 'rt', encoding='utf8') as f:
+        corpus = json.load(f)
+    src_ids = [s['id'] for s in corpus['sources']]
+
+    def prov_rank(provs):
+        best = 99
+        for p in provs:
+            sid = src_ids[p]
+            if sid == 'ids-project':
+                best = min(best, 0)
+            elif sid == 'babelstone':
+                best = min(best, 1)
+            elif sid.startswith('chise-'):
+                best = min(best, 2)
+            elif sid in ('yibai-lv1', 'yibai-lv2'):
+                best = min(best, 3)
+        return best
+
+    staged = defaultdict(list)
+    for subj, text, _resolved, prov, _regions, _role, status in corpus['descriptions']['rows']:
+        if not subj.startswith('ucs:') or status != 'ready':
+            continue
+        r = prov_rank(prov)
+        if r >= 99:
+            continue
+        ch = chr(int(subj[4:], 16))
+        clean = REGION_TAIL.sub('', text)
+        if clean == ch or '#(' in clean:
+            continue
+        tree = parse(clean)
+        if tree is None or isinstance(tree, str):
+            continue
+        staged[ch].append((r, clean, tree))
+
+    descriptions = defaultdict(list)
+    primary_text = {}
+    for ch, items in staged.items():
+        items.sort(key=lambda x: x[0])
+        for _r, clean, tree in items:
+            if tree not in descriptions[ch]:
+                descriptions[ch].append(tree)
+            if ch not in primary_text and '{' not in clean and '&' not in clean:
+                primary_text[ch] = clean
+        if ch not in primary_text:
+            primary_text[ch] = items[0][1]
+    return descriptions, primary_text
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--han-input', required=True, type=Path)
+    ap.add_argument('--ids-corpus', type=Path, help='ids-input/data/ids-corpus.json.gz')
     ap.add_argument('--component-names', required=True, type=Path)
     ap.add_argument('--component-forms', required=True, type=Path)
     ap.add_argument('--out', required=True, type=Path)
@@ -159,14 +238,20 @@ def main():
                 names[other] += [n for n in names[char] if n not in names[other]]
                 readings[other] += [r for r in readings[char] if r not in readings[other]]
 
-    descriptions = defaultdict(list)
-    for path in sorted((data / 'i').glob('*.gz')):
-        for line in gzip.open(path, 'rt', encoding='utf8'):
-            f = line.rstrip('\n').split('\t')
-            if len(f) >= 2 and f[1] != f[0]:
-                tree = parse(f[1])
-                if tree is not None and not isinstance(tree, str) and tree not in descriptions[f[0]]:
-                    descriptions[f[0]].append(tree)
+    if args.ids_corpus:
+        descriptions, primary_ids = load_ids_corpus(args.ids_corpus)
+    else:
+        descriptions = defaultdict(list)
+        primary_ids = {}
+        for path in sorted((data / 'i').glob('*.gz')):
+            for line in gzip.open(path, 'rt', encoding='utf8'):
+                f = line.rstrip('\n').split('\t')
+                if len(f) >= 2 and f[1] != f[0]:
+                    tree = parse(f[1])
+                    if tree is not None and not isinstance(tree, str) and tree not in descriptions[f[0]]:
+                        descriptions[f[0]].append(tree)
+                        if f[0] not in primary_ids and '{' not in f[1] and '&' not in f[1]:
+                            primary_ids[f[0]] = f[1]
 
     known = set(names) | set(readings)
 
@@ -222,6 +307,62 @@ def main():
                     if code not in out:
                         out.append(code)
         return out[:PER_CHAR]
+
+    def idc_codes(char):
+        """IDC-prefixed codes for char: top-level IDC + leaves, and full prefix-order tree for nested trees."""
+        out = []
+        for tree in descriptions.get(char, []):
+            op = tree[0]
+            op_code = IDC_CODE.get(op)
+            if op_code:
+                for seq in spellings(tree, lossy=False):
+                    if seq == [char]:
+                        continue
+                    choice = [options(p) for p in seq]
+                    combos = sorted(itertools.islice(itertools.product(*[range(len(c)) for c in choice]), 1024), key=sum)
+                    for combo in combos[:2]:
+                        code = (op_code,) + tuple(s for i, c in zip(combo, choice) for s in c[i])
+                        if code not in out:
+                            out.append(code)
+            if is_nested(tree):
+                toks = prefix_tokens(tree)
+                choice = []
+                valid = True
+                for is_op, val in toks:
+                    if is_op:
+                        oc = IDC_CODE.get(val)
+                        if not oc:
+                            valid = False
+                            break
+                        choice.append([(oc,)])
+                    else:
+                        opts = options(val)
+                        if not opts:
+                            valid = False
+                            break
+                        choice.append(opts[:2])
+                if valid:
+                    combos = sorted(itertools.islice(itertools.product(*[range(len(c)) for c in choice]), 256), key=sum)
+                    for combo in combos[:2]:
+                        code = tuple(s for i, c in zip(combo, choice) for s in c[i])
+                        if code not in out:
+                            out.append(code)
+            if len(out) >= PER_IDS_PREFIX:
+                break
+        return out[:PER_IDS_PREFIX]
+
+    ids_rows = []
+    all_ids_chars = list(rank) + [ch for ch in descriptions if ch not in rank]
+    for char in all_ids_chars:
+        if char not in descriptions:
+            continue
+        weight = top - rank[char] if char in rank else 1
+        plain = codes(char)
+        if not plain:
+            plain = codes(char, lossy=True)
+        prefixed = idc_codes(char)
+        for code in plain + prefixed:
+            ids_rows.append((char, ' '.join(code), weight))
 
     origin = defaultdict(list)   # kana or Nüshu character -> the Han characters it is written from or stands for
     for name in ('kana-origin', 'nushu-han'):
@@ -297,6 +438,14 @@ def main():
           '# 朙月拼音未收而有普通話讀音的字\n' + sources, extra_rows)
     write(args.out / 'han_parts.dict.yaml', 'han_parts',
           '# 部件拆字：以各部件的拼音或部件名輸入，如 zou zhi shou → 道；假名以字母或羅馬字，女書以對應漢字\n' + sources, parts_rows)
+    write(args.out / 'han_ids.dict.yaml', 'han_ids',
+          '# IDS拆字：以各部件的拼音或部件名（及可選結構碼 lr/ud/…）輸入，如 quan miao / lr_ quan miao → 猫\n' + sources, ids_rows)
+    ids_data_path = args.out / 'lua/component/ids_data.txt'
+    ids_data_path.parent.mkdir(parents=True, exist_ok=True)
+    ids_data_path.write_text(
+        ''.join(f'{ch}\t{primary_ids[ch]}\n' for ch in all_ids_chars if ch in primary_ids),
+        encoding='utf8',
+    )
 
     def script(ch):
         cp = ord(ch)
@@ -316,7 +465,7 @@ def main():
         row['code_point_only'] += not (ch in by_reading or ch in by_parts)
     report = {
         'coverage': coverage,
-        'rows': {'components': len(component_rows), 'han_input': len(extra_rows), 'han_parts': len(parts_rows)},
+        'rows': {'components': len(component_rows), 'han_input': len(extra_rows), 'han_parts': len(parts_rows), 'han_ids': len(ids_rows), 'ids_comments': len(primary_ids)},
         'names_outside_syllabary': skipped_names,
         'code_point_only': ''.join(ch for ch in rank if ch not in by_reading and ch not in by_parts),
     }
