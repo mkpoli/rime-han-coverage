@@ -7,7 +7,7 @@ from MSPY double pinyin.
 | --- | --- | --- |
 | `zbvi` (zou zhi) | 辶 | a component by the pinyin of its Chinese name |
 | `~zbviub` (zou zhi · shou) | 道 | a character by its parts, each by reading or name |
-| `idsqrmc`, `idslrqrmc` | 猫 (`⿰犭苗`) | IDS lookup with optional IDC code (`lr` ⿰, `ud` ⿱, …) and IDS comment |
+| `idsqrmc`, `idslrqrmc` | 猫 (`māo,miáo,máo [myew] U+732B BMP`) | IDS lookup with optional IDC code (`lr` ⿰, `ud` ⿱, …) and reading / TUPA / Unicode / block comment |
 | `~ka`, `~aj` | か, 𛀂 | kana by romaji or by source character; Nüshu by its Han character |
 | `U8fb6` | 辶 | any character by code point |
 
@@ -15,7 +15,7 @@ from MSPY double pinyin.
 
 ## IDC shorthands
 
-In `ids` mode (`han_ids`), optional two-letter operator codes (matching [ids-input](https://github.com/mkpoli/ids-input)) narrow candidates by structure, and `lua/component/ids_comment.lua` displays the primary IDS decomposition as the candidate comment.
+In `ids` mode (`han_ids`) and `~` mode (`han_parts`), optional two-letter operator codes (matching [ids-input](https://github.com/mkpoli/ids-input)) narrow candidates by structure, and `lua/component/ids_comment.lua` displays each candidate's reading, Middle Chinese TUPA, Unicode code point, and Unicode block (`BMP`, `ExtA`–`ExtJ`, …; configurable via `ids_comment/show_pinyin`, `show_tupa`, `show_ids`, `show_unicode`, and `show_block`, with `show_ids` off by default).
 
 | Code | IDC | Code | IDC | Code | IDC | Code | IDC |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -39,11 +39,12 @@ python install.py <rime-user-dir>    # then redeploy Rime
 
 ## Sources
 
-- Readings: Unihan 18.0.0 `kMandarin` and `kHanyuPinyin` (Unicode License v3); rime-luna-pinyin (LGPL-3.0).
+- Readings: Unihan 18.0.0 `kMandarin` and `kHanyuPinyin` (Unicode License v3); rime-luna-pinyin (LGPL-3.0); Middle Chinese TUPA (`tupa.tsv.gz` from Han Input / Qieyun).
 - Parts and IDS corpus: [ids-input](https://github.com/mkpoli/ids-input) `ids-corpus.json.gz` (BabelStone IDS.TXT by Andrew West; CHISE IDS, GPL-2.0-or-later; Yibai IDS; `ids-project` editorial entries). The generated `han_parts` and `han_ids` dictionaries carry the CHISE licence.
 - Component names and forms: the [ids-input](https://github.com/mkpoli/ids-input) tables (CC BY-SA 4.0), whose header lists rime-wanxiang, MyBox, tudien, Wikipedia and Wikidata; pinyin by pypinyin 0.55.0 (MIT).
 - Kana and Nüshu: hentaigana.el (GPL-3.0-or-later), rime-hentaigana (Apache-2.0), Unicode character names, `unicode_nushu_data.csv` of 漢字音典 MCPDict.
 - Code-point translator: `unicode.lua`, Shewer Lu, 2021 (MIT).
+- Candidate comment layout and toggles (`show_pinyin`, `show_ids`, `show_unicode`, `show_block`): inspired by [Carlson24/librime-ids-reverse](https://github.com/Carlson24/librime-ids-reverse).
 
 ## Licence
 

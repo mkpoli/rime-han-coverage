@@ -14,7 +14,7 @@ Writes, under --out:
   luna_pinyin.extended/luna_pinyin.han_input.dict.yaml   characters with a Mandarin reading that Luna Pinyin lacks
   han_parts.dict.yaml                                    a character by the pinyin of its parts
   han_ids.dict.yaml                                      a character by IDS (parts, optional IDC codes)
-  lua/component/ids_data.txt                             character -> primary IDS string for candidate comments
+  lua/component/ids_data.txt                             character -> primary IDS, reading(s), and Middle Chinese TUPA for comments
   coverage.json                                          what each route reaches
 """
 import argparse
@@ -296,13 +296,26 @@ def main():
     syllabary = {code for codes in luna.values() for code in codes}
 
     mandarin = defaultdict(list)
+    pinyin_display = defaultdict(list)
     for name in ('mandarin', 'hanyu-pinyin'):
         for code, chars in table(data / f's/{name}.tsv.gz'):
+            display = code.strip()
             syl = toneless(code)
             for ch in chars:
+                if display and display not in pinyin_display[ch]:
+                    pinyin_display[ch].append(display)
                 if syl in syllabary and syl not in mandarin[ch]:
                     mandarin[ch].append(syl)
     mandarin = {ch: syls for ch, syls in mandarin.items() if syls}
+
+    tupa = defaultdict(list)
+    tupa_path = data / 's/tupa.tsv.gz'
+    if tupa_path.exists():
+        for code, chars in table(tupa_path):
+            display = code.strip()
+            for ch in chars:
+                if display and display not in tupa[ch]:
+                    tupa[ch].append(display)
 
     # Component names: a Chinese name is a row another row gives the pinyin of.
     # Also record source counts and primary 'zh name' flags so common aliases (e.g. 宝盖头)
@@ -618,13 +631,27 @@ def main():
           '# IDS拆字：以各部件的拼音或部件名（及可選結構碼 lr/ud/…）輸入，如 quan miao / lr_ quan miao → 猫\n' + sources, ids_rows)
     ids_data_path = args.out / 'lua/component/ids_data.txt'
     ids_data_path.parent.mkdir(parents=True, exist_ok=True)
-    # Show primary IDS decomposition; for CJK strokes without IDS, show their stroke name.
+    # Show primary IDS decomposition (or stroke name), tone-marked reading(s), and Middle Chinese TUPA per character.
     comment_lines = []
+    reading_count = 0
+    tupa_count = 0
     for ch in all_ids_chars:
-        if ch in primary_ids:
-            comment_lines.append(f'{ch}\t{primary_ids[ch]}\n')
-        elif ch in STROKE_NAMES:
-            comment_lines.append(f'{ch}\t{STROKE_NAMES[ch][0][0]}\n')
+        ids_str = primary_ids.get(ch) or (STROKE_NAMES[ch][0][0] if ch in STROKE_NAMES else '')
+        py_list = (
+            pinyin_display.get(ch)
+            or luna.get(ch)
+            or romaji.get(ch)
+            or romaji.get(unicodedata.normalize('NFKC', ch))
+            or []
+        )
+        py_str = ','.join(list(dict.fromkeys(py_list))[:3])
+        tupa_str = ','.join(tupa.get(ch, [])[:3])
+        if py_str:
+            reading_count += 1
+        if tupa_str:
+            tupa_count += 1
+        if ids_str or py_str or tupa_str:
+            comment_lines.append(f'{ch}\t{ids_str}\t{py_str}\t{tupa_str}\n')
     ids_data_path.write_text(''.join(comment_lines), encoding='utf8')
 
     def script(ch):
@@ -645,7 +672,7 @@ def main():
         row['code_point_only'] += not (ch in by_reading or ch in by_parts)
     report = {
         'coverage': coverage,
-        'rows': {'components': len(component_rows), 'han_input': len(extra_rows), 'han_parts': len(parts_rows), 'han_ids': len(ids_rows), 'ids_comments': len(primary_ids)},
+        'rows': {'components': len(component_rows), 'han_input': len(extra_rows), 'han_parts': len(parts_rows), 'han_ids': len(ids_rows), 'ids_comments': len(primary_ids), 'reading_comments': reading_count, 'tupa_comments': tupa_count},
         'names_outside_syllabary': skipped_names,
         'code_point_only': ''.join(ch for ch in rank if ch not in by_reading and ch not in by_parts),
     }

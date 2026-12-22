@@ -35,6 +35,9 @@ engine:
   translators:
     - punct_translator
     - script_translator
+  filters:
+    - lua_filter@ids_comment
+    - uniquifier
 
 speller:
   alphabet: "zyxwvutsrqponmlkjihgfedcba;"
