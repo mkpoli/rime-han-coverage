@@ -81,6 +81,19 @@ if next(data) then
   local biang = data["𰻝"]
   assert(biang ~= nil and biang.reading ~= "", "𰻝 should have reading")
   print("Sample 𰻝:", mod._format_comment("𰻝", biang, default_opts))
+  -- Variant-inherited pinyin and TUPA
+  local shi = data["实"]
+  assert(shi ~= nil and shi.tupa ~= "", "实 should inherit TUPA from 實")
+  print("Sample 实:", mod._format_comment("实", shi, default_opts))
+  local fa = data["发"]
+  assert(fa ~= nil and fa.tupa ~= "", "发 should inherit TUPA from 發/髮")
+  print("Sample 发:", mod._format_comment("发", fa, default_opts))
+  local dao_v = data["𨕥"]
+  assert(dao_v ~= nil and dao_v.reading ~= "" and dao_v.tupa ~= "", "𨕥 should inherit reading and TUPA from 道")
+  print("Sample 𨕥:", mod._format_comment("𨕥", dao_v, default_opts))
+  local dao_v2 = data["𲅾"]
+  assert(dao_v2 ~= nil and dao_v2.reading ~= "" and dao_v2.tupa ~= "", "𲅾 should inherit reading and TUPA from 導")
+  print("Sample 𲅾:", mod._format_comment("𲅾", dao_v2, default_opts))
 end
 
 print("ALL TESTS PASSED")
