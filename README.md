@@ -13,6 +13,18 @@ from MSPY double pinyin.
 
 `out/coverage.json` counts what each route reaches and lists the characters left to the code point.
 
+## IDC shorthands
+
+In `ids` mode (`han_ids`), optional two-letter operator codes (matching [ids-input](https://github.com/mkpoli/ids-input)) narrow candidates by structure, and `lua/component/ids_comment.lua` displays the primary IDS decomposition as the candidate comment.
+
+| Code | IDC | Code | IDC | Code | IDC | Code | IDC |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `lr` | ⿰ | `ud` | ⿱ | `ll` | ⿲ | `uu` | ⿳ |
+| `oc` | ⿴ | `od` | ⿵ | `ou` | ⿶ | `or` | ⿷ |
+| `rd` | ⿸ | `ld` | ⿹ | `ru` | ⿺ | `xx` | ⿻ |
+| `ol` | ⿼ | `lu` | ⿽ | `mi` | ⿾ | `ro` | ⿿ |
+| `su` | ㇯ | | | | | | |
+
 ## Build and install
 
 ```sh
@@ -28,7 +40,11 @@ python install.py <rime-user-dir>    # then redeploy Rime
 ## Sources
 
 - Readings: Unihan 18.0.0 `kMandarin` and `kHanyuPinyin` (Unicode License v3); rime-luna-pinyin (LGPL-3.0).
-- Parts: BabelStone IDS.TXT (Andrew West); CHISE IDS (GPL-2.0-or-later). The generated `han_parts` dictionary carries the CHISE licence.
+- Parts and IDS corpus: [ids-input](https://github.com/mkpoli/ids-input) `ids-corpus.json.gz` (BabelStone IDS.TXT by Andrew West; CHISE IDS, GPL-2.0-or-later; Yibai IDS; `ids-project` editorial entries). The generated `han_parts` and `han_ids` dictionaries carry the CHISE licence.
 - Component names and forms: the [ids-input](https://github.com/mkpoli/ids-input) tables (CC BY-SA 4.0), whose header lists rime-wanxiang, MyBox, tudien, Wikipedia and Wikidata; pinyin by pypinyin 0.55.0 (MIT).
 - Kana and Nüshu: hentaigana.el (GPL-3.0-or-later), rime-hentaigana (Apache-2.0), Unicode character names, `unicode_nushu_data.csv` of 漢字音典 MCPDict.
 - Code-point translator: `unicode.lua`, Shewer Lu, 2021 (MIT).
+
+## Licence
+
+Scripts, schemas, and Lua filters in this repository are released under the [MIT License](LICENSE). Generated dictionaries keep the licences of their upstream data sources listed above.
