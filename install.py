@@ -48,7 +48,7 @@ PATCH = '''  # 部件拆字：~ 後以雙拼打各部件的讀音或部件名（
   ids_comment:
     show_pinyin: true
     show_tupa: true
-    show_ids: true
+    show_ids: false
     show_unicode: true
     show_block: true
   han_parts:

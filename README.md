@@ -7,7 +7,7 @@ from MSPY double pinyin.
 | --- | --- | --- |
 | `zbvi` (zou zhi) | 辶 | a component by the pinyin of its Chinese name |
 | `~zbviub` (zou zhi · shou) | 道 | a character by its parts, each by reading or name |
-| `idsqrmc`, `idslrqrmc` | 猫 (`māo [myew] ⿰犭苗 U+732B 基本`) | IDS lookup with optional IDC code (`lr` ⿰, `ud` ⿱, …) and reading / TUPA / IDS / Unicode / block comment |
+| `idsqrmc`, `idslrqrmc` | 猫 (`māo,miáo,máo [myew] U+732B BMP`) | IDS lookup with optional IDC code (`lr` ⿰, `ud` ⿱, …) and reading / TUPA / Unicode / block comment |
 | `~ka`, `~aj` | か, 𛀂 | kana by romaji or by source character; Nüshu by its Han character |
 | `U8fb6` | 辶 | any character by code point |
 
@@ -15,7 +15,7 @@ from MSPY double pinyin.
 
 ## IDC shorthands
 
-In `ids` mode (`han_ids`) and `~` mode (`han_parts`), optional two-letter operator codes (matching [ids-input](https://github.com/mkpoli/ids-input)) narrow candidates by structure, and `lua/component/ids_comment.lua` displays each candidate's reading, Middle Chinese TUPA, primary IDS decomposition, Unicode code point, and Unicode block (configurable via `ids_comment/show_pinyin`, `show_tupa`, `show_ids`, `show_unicode`, and `show_block`).
+In `ids` mode (`han_ids`) and `~` mode (`han_parts`), optional two-letter operator codes (matching [ids-input](https://github.com/mkpoli/ids-input)) narrow candidates by structure, and `lua/component/ids_comment.lua` displays each candidate's reading, Middle Chinese TUPA, Unicode code point, and Unicode block (`BMP`, `ExtA`–`ExtJ`, …; configurable via `ids_comment/show_pinyin`, `show_tupa`, `show_ids`, `show_unicode`, and `show_block`, with `show_ids` off by default).
 
 | Code | IDC | Code | IDC | Code | IDC | Code | IDC |
 | --- | --- | --- | --- | --- | --- | --- | --- |
