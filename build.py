@@ -317,6 +317,68 @@ def main():
                 if display and display not in tupa[ch]:
                     tupa[ch].append(display)
 
+    # Propagate tone-marked pinyin and Middle Chinese TUPA to uncovered simplified/variant
+    # characters from Han Input's sharded variants/*.tsv tables (when present).
+    variant_links = defaultdict(list)
+    vdir = data / 'variants'
+    if vdir.is_dir():
+        good_flags = {'W', 'ws', 'w'}
+        hard_bad = {'=:non-cognate', '=:borrowed', '=:semantic', '=:overlap'}
+        spec_sem = {'<:specialized-semantic', '>:specialized-semantic'}
+        prio_map = {
+            '<:compatibility': 0,
+            '=:equivalent': 1,
+            '<:simplified': 2,
+            '<:shinjitai': 2,
+            '<:variant': 3,
+            '>:reduction': 3,
+            '>:variant': 4,
+            '<:reduction': 5,
+        }
+        for vpath in sorted(vdir.glob('*.tsv')):
+            for line in vpath.open(encoding='utf8'):
+                f = line.rstrip('\n').split('\t')
+                if len(f) < 5:
+                    continue
+                src, dst, flag, rel_s, srcs = f[0], f[1], f[2], f[3], f[4]
+                if flag not in good_flags or len(src) != 1 or len(dst) != 1 or src == dst:
+                    continue
+                rels = set(rel_s.split(','))
+                if rels & hard_bad:
+                    continue
+                has_spec = bool(rels & spec_sem)
+                if has_spec and '<:simplified' not in rels:
+                    continue
+                prios = [prio_map[r] for r in rels if r in prio_map]
+                if not prios:
+                    continue
+                prio = 3.5 if has_spec else min(prios)
+                src_count = len([s for s in srcs.split(',') if s])
+                variant_links[src].append((prio, -src_count, rank.get(dst, top), dst))
+        for src in variant_links:
+            variant_links[src].sort()
+
+    def inherit_from_variants(ch, mapping):
+        nfd = unicodedata.normalize('NFD', ch)
+        if len(nfd) == 1 and nfd != ch and mapping.get(nfd):
+            return mapping[nfd]
+        best_prio = None
+        out = []
+        for prio, _sc, _rk, dst in variant_links.get(ch, []):
+            vals = mapping.get(dst)
+            if not vals:
+                continue
+            if best_prio is None:
+                best_prio = prio
+            elif prio > best_prio:
+                break
+            for v in vals:
+                if v not in out:
+                    out.append(v)
+            if len(out) >= 3:
+                break
+        return out
+
     # Component names: a Chinese name is a row another row gives the pinyin of.
     # Also record source counts and primary 'zh name' flags so common aliases (e.g. 宝盖头)
     # outrank single-source nicknames (e.g. 宝盖儿).
@@ -639,13 +701,15 @@ def main():
         ids_str = primary_ids.get(ch) or (STROKE_NAMES[ch][0][0] if ch in STROKE_NAMES else '')
         py_list = (
             pinyin_display.get(ch)
+            or inherit_from_variants(ch, pinyin_display)
             or luna.get(ch)
             or romaji.get(ch)
             or romaji.get(unicodedata.normalize('NFKC', ch))
             or []
         )
+        tupa_list = tupa.get(ch) or inherit_from_variants(ch, tupa)
         py_str = ','.join(list(dict.fromkeys(py_list))[:3])
-        tupa_str = ','.join(tupa.get(ch, [])[:3])
+        tupa_str = ','.join(tupa_list[:3])
         if py_str:
             reading_count += 1
         if tupa_str:
