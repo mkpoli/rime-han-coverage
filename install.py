@@ -45,6 +45,12 @@ PATCH = '''  # 部件拆字：~ 後以雙拼打各部件的讀音或部件名（
     - lua_translator@unicode
   "engine/filters/+":
     - lua_filter@ids_comment
+  ids_comment:
+    show_pinyin: true
+    show_tupa: true
+    show_ids: true
+    show_unicode: true
+    show_block: true
   han_parts:
     tag: han_parts
     dictionary: han_parts
