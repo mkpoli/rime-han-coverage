@@ -359,6 +359,15 @@ def main():
             if syl in syllabary and syl not in readings[char]:
                 readings[char].append(syl)
 
+    # Also extract 1-syllable colloquial stems from generic radical names
+    # (e.g. 疒 病字头/病字旁 -> bing, 虍 虎字头 -> hu, 癶 登字头 -> deng, 囗 国字框 -> guo).
+    stem_readings = defaultdict(list)
+    for char, items in names.items():
+        for name, syls in items:
+            if GENERIC.match(name) and name[0] != char and syls and syls[0] in syllabary:
+                if syls[0] not in stem_readings[char]:
+                    stem_readings[char].append(syls[0])
+
     # Seed standard CJK stroke names and stroke ideograph aliases.
     for char, items in STROKE_NAMES.items():
         for name, syls in items:
@@ -385,11 +394,12 @@ def main():
         return list(dict.fromkeys([*([char] if char != root else []), *forms.get(root, []), root]))
 
     direct = {(char, name) for char, items in names.items() for name, _ in items}
-    for char in [c for c in list(names) + list(readings) if c in rank]:
+    for char in [c for c in list(names) + list(readings) + list(stem_readings) if c in rank]:
         for other in family(char):
             if other != char:
                 names[other] += [n for n in names[char] if n not in names[other]]
                 readings[other] += [r for r in readings[char] if r not in readings[other]]
+                stem_readings[other] += [r for r in stem_readings[char] if r not in stem_readings[other]]
 
     if args.ids_corpus:
         descriptions, primary_ids = load_ids_corpus(args.ids_corpus)
@@ -417,11 +427,12 @@ def main():
         """Ways to type one part, shortest and most usual first."""
         out = [(s,) for s in readings.get(part, [])[:2]]
         out += [(s,) for s in mandarin.get(part, luna.get(part, []))[:2]]
+        out = out[:2] + [(s,) for s in stem_readings.get(part, [])[:2]]
         ranked_names = sorted(
             (item for item in names.get(part, []) if not (out and GENERIC.match(item[0]))),
             key=lambda item: name_rank(part, item),
         )
-        out = out[:2] + [syls for _name, syls in ranked_names]
+        out = out + [syls for _name, syls in ranked_names]
         seen = []
         for opt in out:
             if opt not in seen:
@@ -482,7 +493,7 @@ def main():
                         continue
                     choice = [options(p) for p in seq]
                     combos = sorted(itertools.islice(itertools.product(*[range(len(c)) for c in choice]), 1024), key=sum)
-                    for combo in combos[:2]:
+                    for combo in combos[:4]:
                         code = (op_code,) + tuple(s for i, c in zip(combo, choice) for s in c[i])
                         if code not in out:
                             out.append(code)
