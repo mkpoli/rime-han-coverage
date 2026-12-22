@@ -41,7 +41,7 @@ PATCH = '''  # 部件拆字：~ 後以雙拼打各部件的讀音或部件名（
   "engine/segmentors/@before 3": affix_segmentor@han_ids
   "engine/translators/+":
     - script_translator@han_parts
-    - script_translator@han_ids
+    - table_translator@han_ids
     - lua_translator@unicode
   "engine/filters/+":
     - lua_filter@ids_comment
@@ -59,15 +59,13 @@ PATCH = '''  # 部件拆字：~ 後以雙拼打各部件的讀音或部件名（
   han_ids:
     tag: han_ids
     dictionary: han_ids
-    prism: han_ids
     prefix: "ids"
     tips: "〔IDS〕"
     enable_user_dict: false
     enable_sentence: false
+    enable_encoder: false
+    encode_commit_history: false
     enable_completion: true
-    enable_word_completion: true
-    preedit_format:
-      __include: double_pinyin_mspy.schema:/translator/preedit_format
   "recognizer/patterns/han_parts": "^~[a-z;' ]*$"
   "recognizer/patterns/han_ids": "^ids[a-z;' ]*$"
   # 碼位：U 後接十六進制（U8fb6 → 辶）

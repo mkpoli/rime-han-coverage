@@ -119,6 +119,67 @@ def toneless(code):
     return ''.join(ch for ch in flat if 'a' <= ch <= 'z')
 
 
+def mspy_syllable(syl):
+    """Encode a full pinyin syllable (or IDC code ending in '_') into MSPY double-pinyin 2-letter code(s)."""
+    if syl.endswith('_'):
+        return [syl[:-1]]
+    if syl == 'xx':
+        return []
+    forms = [syl]
+    for f in list(forms):
+        m = re.match(r'^([jqxy])u$', f)
+        if m:
+            forms.append(m.group(1) + 'v')
+    for f in list(forms):
+        if re.match(r'^[aoe]', f):
+            forms.append('o' + f)
+    out = []
+    for f in forms:
+        f = re.sub(r'^([ae])(.*)$', r'\1\1\2', f)
+        f = re.sub(r'iu$', 'Q', f)
+        f = re.sub(r'[iu]a$', 'W', f)
+        f = re.sub(r'er$|[uv]an$', 'R', f)
+        f = re.sub(r'[uv]e$', 'T', f)
+        f = re.sub(r'v$|uai$', 'Y', f)
+        f = re.sub(r'^sh', 'U', f)
+        f = re.sub(r'^ch', 'I', f)
+        f = re.sub(r'^zh', 'V', f)
+        f = re.sub(r'uo$', 'O', f)
+        f = re.sub(r'[uv]n$', 'P', f)
+        f = re.sub(r'i?ong$', 'S', f)
+        f = re.sub(r'[iu]ang$', 'D', f)
+        f = re.sub(r'(.)en$', r'\1F', f)
+        f = re.sub(r'(.)eng$', r'\1G', f)
+        f = re.sub(r'(.)ang$', r'\1H', f)
+        f = re.sub(r'ian$', 'M', f)
+        f = re.sub(r'(.)an$', r'\1J', f)
+        f = re.sub(r'iao$', 'C', f)
+        f = re.sub(r'(.)ao$', r'\1K', f)
+        f = re.sub(r'(.)ai$', r'\1L', f)
+        f = re.sub(r'(.)ei$', r'\1Z', f)
+        f = re.sub(r'ie$', 'X', f)
+        f = re.sub(r'ui$', 'V', f)
+        cands = [f]
+        if f.endswith('T'):
+            cands.append(f[:-1] + 'V')
+        for c in cands:
+            c = re.sub(r'(.)ou$', r'\1B', c)
+            c = re.sub(r'in$', 'N', c)
+            c = re.sub(r'ing$', ';', c)
+            c = c.lower()
+            if c not in out:
+                out.append(c)
+    return out
+
+
+def mspy_codes(code):
+    """Expand a syllable tuple into up to 4 concatenated MSPY double-pinyin strings."""
+    parts = [mspy_syllable(s) for s in code]
+    if any(not p for p in parts):
+        return []
+    return [''.join(combo) for combo in itertools.islice(itertools.product(*parts), 4)]
+
+
 def parse(text):
     """An IDS as a tree: a leaf is a string, a node is (operator, [children]). None if malformed."""
     tokens = TOKEN.findall(text)
@@ -458,11 +519,21 @@ def main():
         for syl in readings.get(char, []):
             if char in STROKE_NAMES and (syl,) not in found and (syl,) not in direct_alias:
                 direct_alias.append((syl,))
-        for code in found:
-            ids_rows.append((char, ' '.join(code), weight))
-        alias_weight = top if (char in STROKE_NAMES and 0x31C0 <= ord(char) <= 0x31EF) else max(weight, top - 1 if char in STROKE_NAMES else weight)
+        seen_mspy = set()
+        # Give direct component aliases / CJK strokes top weight so e.g. idsbkgltb ranks 宀 #1.
+        root = canon.get(char, char)
+        is_direct_comp = (char in STROKE_NAMES) or (char != root) or (char in names and not forms.get(root))
+        alias_weight = top if (char in STROKE_NAMES and 0x31C0 <= ord(char) <= 0x31EF) else (top if is_direct_comp else weight)
         for code in direct_alias:
-            ids_rows.append((char, ' '.join(code), alias_weight))
+            for mc in mspy_codes(code):
+                if mc not in seen_mspy:
+                    seen_mspy.add(mc)
+                    ids_rows.append((char, mc, alias_weight))
+        for code in found:
+            for mc in mspy_codes(code):
+                if mc not in seen_mspy:
+                    seen_mspy.add(mc)
+                    ids_rows.append((char, mc, weight))
 
     origin = defaultdict(list)   # kana or Nüshu character -> the Han characters it is written from or stands for
     for name in ('kana-origin', 'nushu-han'):

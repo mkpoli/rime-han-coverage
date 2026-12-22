@@ -4,13 +4,13 @@
 schema:
   schema_id: han_ids
   name: "IDS拆字"
-  version: "1.0"
+  version: "1.1"
   author:
     - mkpoli
   description: |
-    以IDS部件拼音、部件名及可選結構碼（lr ⿰、ud ⿱、ll ⿲、uu ⿳、oc ⿴、
+    以IDS部件雙拼、部件名、筆畫名及可選結構碼（lr ⿰、ud ⿱、ll ⿲、uu ⿳、oc ⿴、
     od ⿵、ou ⿶、or ⿷、rd ⿸、ld ⿹、ru ⿺、xx ⿻、ol ⿼、lu ⿽、mi ⿾、
-    ro ⿿、su ㇯）輸入漢字，MSPY雙拼鍵位。
+    ro ⿿、su ㇯）輸入漢字，支援前綴補全（MSPY雙拼鍵位）。
 
 switches:
   - name: ascii_mode
@@ -35,7 +35,7 @@ engine:
     - fallback_segmentor
   translators:
     - punct_translator
-    - script_translator
+    - table_translator
   filters:
     - lua_filter@ids_comment
     - uniquifier
@@ -43,20 +43,14 @@ engine:
 speller:
   alphabet: "zyxwvutsrqponmlkjihgfedcba;"
   delimiter: " '"
-  algebra:
-    __include: double_pinyin_mspy.schema:/speller/algebra
-    __append:
-      - "xform/^([a-z]+)_$/$1/"
 
 translator:
   dictionary: han_ids
-  prism: han_ids
   enable_user_dict: false
   enable_sentence: false
+  enable_encoder: false
+  encode_commit_history: false
   enable_completion: true
-  enable_word_completion: true
-  preedit_format:
-    __include: double_pinyin_mspy.schema:/translator/preedit_format
 
 punctuator:
   import_preset: default
