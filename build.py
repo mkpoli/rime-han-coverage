@@ -258,16 +258,23 @@ def is_stroke(part):
     return '\u31c0' <= part <= '\u31e5' or part in STROKE_NAMES
 
 
+def holds_parts(tree):
+    """Whether a description's parts all stand in the character as they are: 𤣥 is 玄 less 丶 (㇯), and a mirrored
+    or turned part (⿾, ⿿) is another shape."""
+    return isinstance(tree, str) or tree[0] not in '㇯⿾⿿' and all(map(holds_parts, tree[1]))
+
+
 def opened_runs(tree, descriptions, basic, family):
     """The parts of a description as runs of basic parts: 𥶟 ⿳𥫗品𠇍 is 𥫗口口口𠆢⺗ and 𥫗口口口𠆢小丶.
 
     First every part opened down to `basic` ones, then the same for one part alone, then the first with one
     basic part opened further, where it or a form of it (`family`) is more than strokes: ⺗ is 㣺, ⿰小丶."""
     def down(part, depth=0):
-        if part in basic or depth > 5 or not descriptions.get(part):
-            return [part]
-        return [leaf for sub in leaves(descriptions[part][0]) for leaf in down(sub, depth + 1)]
+        inner = None if part in basic or depth > 5 else next(filter(holds_parts, descriptions.get(part, [])), None)
+        return [leaf for sub in leaves(inner) for leaf in down(sub, depth + 1)] if inner else [part]
 
+    if not holds_parts(tree):
+        return []
     parts = leaves(tree)
     opened = [down(part) for part in parts]
     full = [leaf for sub in opened for leaf in sub]
@@ -276,7 +283,7 @@ def opened_runs(tree, descriptions, basic, family):
         if part not in basic or is_stroke(part):
             continue
         for form in family(part):
-            subs = [leaves(sub) for sub in descriptions.get(form, [])]
+            subs = [leaves(sub) for sub in descriptions.get(form, []) if holds_parts(sub)]
             sub = next((sub for sub in subs if 1 < len(sub) < 4 and all(p in basic for p in sub)
                         and any(not is_stroke(p) for p in sub)), None)
             if sub:

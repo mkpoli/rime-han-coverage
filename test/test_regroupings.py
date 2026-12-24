@@ -25,4 +25,8 @@ table = {char: [parse(text)] for char, text in {'品': '⿱口吅', '吅': '⿰�
 runs = [''.join(run) for run in opened_runs(parse('⿳𥫗品𠇍'), table, set('𥫗口𠆢⺗㣺小丶'),
                                             lambda part: ['⺗', '㣺'] if part == '⺗' else [part])]
 assert runs == ['𥫗口口口𠆢⺗', '𥫗口口口𠇍', '𥫗品𠆢⺗', '𥫗口口口𠆢小丶'], runs
+
+table = {'𤣥': [parse('㇯玄丶')], '甲': [parse('⿾乙')]}
+assert opened_runs(parse('⿰𤣥甲'), table, set('玄丶乙'), lambda part: [part]) == []
+assert opened_runs(parse('㇯品口'), {'品': [parse('⿳口口口')]}, set('口'), lambda part: [part]) == []
 print('ok')
