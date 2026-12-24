@@ -11,6 +11,9 @@ from MSPY double pinyin.
 | `~ka`, `~aj` | か, 𛀂 | kana by romaji or by source character; Nüshu by its Han character |
 | `U8fb6` | 辶 | any character by code point |
 
+Parts of one row or column may be grouped either way: 𥴹 is ⿱策貝, and `idsudcebz` (⿱ 策 貝) and `idsuuvucibz` (⿳ 𥫗 朿 貝) both give it.
+Parts may also be typed in full, one after another: 𥶟 (⿳𥫗品𠇍) is `idsvupnrfxn` (𥫗 品 人 ⺗) and `idsvukbkbkbrfxcdm` (竹 口 口 口 人 小 丶).
+
 `out/coverage.json` counts what each route reaches and lists the characters left to the code point.
 
 ## IDC shorthands
