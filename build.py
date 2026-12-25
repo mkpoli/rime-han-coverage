@@ -45,6 +45,10 @@ PER_PART = 5
 PER_SPELLING = 8
 PER_CHAR = 20
 PER_IDS_PREFIX = 8
+PER_REGROUPED = 6
+PER_OPENED = 8
+# The two- and three-part operators of one axis: ⿳ABC and ⿱⿱ABC lay the same parts out alike.
+AXES = {'⿰': ('⿰', '⿲'), '⿲': ('⿰', '⿲'), '⿱': ('⿱', '⿳'), '⿳': ('⿱', '⿳')}
 GENERIC = re.compile(r'^.(字[旁头頭底框边邊]?|部|旁)$')
 ROMAJI = re.compile(r'^[a-z]+$')
 
@@ -220,6 +224,76 @@ def prefix_tokens(tree):
 
 def is_nested(tree):
     return not isinstance(tree, str) and any(not isinstance(c, str) for c in tree[1])
+
+
+def regroupings(trees, descriptions, named):
+    """The descriptions that lay out the parts of `trees` alike under another grouping, none of them in `trees`.
+
+    𥴹 is ⿱策貝, and 策 is ⿱𥫗朿, so 𥴹 is also ⿳𥫗朿貝; where only ⿳𥫗朿貝 is recorded, it is also ⿱策貝."""
+    out = []
+    for tree in trees:
+        if tree[0] not in AXES:
+            continue
+        two, three = AXES[tree[0]]
+
+        def along(part):
+            """The rows of parts `part` opens into along the axis."""
+            opened = [part] if not isinstance(part, str) else descriptions.get(part, [])
+            return [sub[1] for sub in opened if sub[0] in (two, three)][:2]
+
+        parts = tree[1]
+        rows = [parts] + [parts[:i] + sub + parts[i + 1:] for i, part in enumerate(parts) for sub in along(part)]
+        for row in rows:
+            found = [(three, row)] if len(row) == 3 else []
+            for i in range(len(row) - 1) if len(row) > 2 else ():
+                for char in named.get(repr((two, row[i:i + 2])), [])[:2]:
+                    grouped = row[:i] + [char] + row[i + 2:]
+                    if len(grouped) < 4:
+                        found.append((two if len(grouped) == 2 else three, grouped))
+            out += [new for new in found if new not in trees and new not in out]
+    return out
+
+
+def is_stroke(part):
+    return '\u31c0' <= part <= '\u31e5' or part in STROKE_NAMES
+
+
+def holds_parts(tree):
+    """Whether a description's parts all stand in the character as they are: 𤣥 is 玄 less 丶 (㇯), and a mirrored
+    or turned part (⿾, ⿿) is another shape."""
+    return isinstance(tree, str) or tree[0] not in '㇯⿾⿿' and all(map(holds_parts, tree[1]))
+
+
+def opened_runs(tree, descriptions, basic, family):
+    """The parts of a description as runs of basic parts: 𥶟 ⿳𥫗品𠇍 is 𥫗口口口𠆢⺗ and 𥫗口口口𠆢小丶.
+
+    First every part opened down to `basic` ones, then the same for one part alone, then the first with one
+    basic part opened further, where it or a form of it (`family`) is more than strokes: ⺗ is 㣺, ⿰小丶."""
+    def down(part, depth=0):
+        inner = None if part in basic or depth > 5 else next(filter(holds_parts, descriptions.get(part, [])), None)
+        return [leaf for sub in leaves(inner) for leaf in down(sub, depth + 1)] if inner else [part]
+
+    if not holds_parts(tree):
+        return []
+    parts = leaves(tree)
+    opened = [down(part) for part in parts]
+    full = [leaf for sub in opened for leaf in sub]
+    runs = [full] + [parts[:i] + sub + parts[i + 1:] for i, sub in enumerate(opened) if sub != [parts[i]]]
+    for i, part in enumerate(full):
+        if part not in basic or is_stroke(part):
+            continue
+        for form in family(part):
+            subs = [leaves(sub) for sub in descriptions.get(form, []) if holds_parts(sub)]
+            sub = next((sub for sub in subs if 1 < len(sub) < 4 and all(p in basic for p in sub)
+                        and any(not is_stroke(p) for p in sub)), None)
+            if sub:
+                runs.append(full[:i] + sub + full[i + 1:])
+                break
+    out = []
+    for run in runs:
+        if run != parts and run not in out:
+            out.append(run)
+    return out
 
 
 def load_ids_corpus(path):
@@ -443,9 +517,13 @@ def main():
     # A radical and the forms it takes in a character share their names: 三点水 is filed under 水 and meant for 氵.
     canon = {}
     forms = defaultdict(list)
+    unlisted = {}                # a form outside Han Input's characters (⺗) -> its radical
     for line in args.component_forms.read_text(encoding='utf8').splitlines():
         f = line.split('\t')
-        if line.startswith('#') or len(f) < 2 or f[0] not in rank or f[1] not in rank:
+        if line.startswith('#') or len(f) < 2 or f[1] not in rank:
+            continue
+        if f[0] not in rank:
+            unlisted[f[0]] = f[1]
             continue
         canon[f[0]] = f[1]
         forms[f[1]].append(f[0])
@@ -478,7 +556,15 @@ def main():
                         if f[0] not in primary_ids and '{' not in f[1] and '&' not in f[1]:
                             primary_ids[f[0]] = f[1]
 
+    def related(part):
+        """A part, then the other forms of its radical, listed or not."""
+        return list(dict.fromkeys([part, *family(unlisted.get(part, part))]))
+
     known = set(names) | set(readings)
+    named = defaultdict(list)    # a description -> the characters it names, the most usual first
+    for char in sorted(descriptions, key=lambda c: rank.get(c, top)):
+        for tree in descriptions[char]:
+            named[repr(tree)].append(char)
 
     def name_rank(part, item):
         name, syls = item
@@ -543,6 +629,36 @@ def main():
                         out.append(code)
         return out[:PER_CHAR]
 
+    def regrouped_codes(char):
+        """Codes for the parts of char grouped otherwise, with the operator and without it."""
+        out = []
+        for op, parts in regroupings(descriptions.get(char, []), descriptions, named):
+            kept = typeable(leaves((op, parts)))
+            if len(kept) < 2 or char in kept:
+                continue
+            choice = [options(p) for p in kept]
+            combos = sorted(itertools.islice(itertools.product(*[range(len(c)) for c in choice]), 256), key=sum)
+            for combo in combos[:2]:
+                code = tuple(s for i, c in zip(combo, choice) for s in c[i])
+                out += [c for c in ((IDC_CODE[op],) + code, code) if c not in out]
+        return out[:PER_REGROUPED]
+
+    basic = known | {form for form, root in unlisted.items() if root in known}
+
+    def opened_codes(char):
+        """Codes for the parts of char opened down to basic ones, the most usual spelling of each run."""
+        out = []
+        for tree in descriptions.get(char, [])[:2]:
+            for run in opened_runs(tree, descriptions, basic, related):
+                # A form outside the character list is typed as its radical: ⺗ as 心.
+                kept = typeable([part if options(part) else unlisted.get(part, part) for part in run])
+                if len(kept) < 2 or len(kept) > 12 or char in kept:
+                    continue
+                code = tuple(s for part in kept for s in options(part)[0])
+                if code not in out:
+                    out.append(code)
+        return out[:PER_OPENED]
+
     def idc_codes(char):
         """IDC-prefixed codes for char: top-level IDC + leaves, and full prefix-order tree for nested trees."""
         out = []
@@ -597,6 +713,7 @@ def main():
                 plain = codes(char, lossy=True)
             found.extend(plain)
             found.extend(idc_codes(char))
+            found.extend(code for code in regrouped_codes(char) + opened_codes(char) if code not in found)
         # Direct component aliases and stroke names (e.g. bao gai tou -> 宀, heng zhe -> ㇕).
         direct_alias = []
         for _name, syls in names.get(char, []):
@@ -652,6 +769,7 @@ def main():
                 found.append(syls)
         if not found and char not in luna and char not in mandarin:
             found = codes(char, lossy=True)
+        found.extend(code for code in regrouped_codes(char) + opened_codes(char) if not code[0].endswith('_') and code not in found)
         for code in found:
             parts_rows.append((char, ' '.join(code), top - rank[char]))
         if found:
